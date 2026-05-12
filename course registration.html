@@ -1,0 +1,728 @@
+import { useState, useEffect, useCallback } from "react";
+
+// ── Simulated in-memory database ──────────────────────────────
+const INITIAL_COURSES = [
+  { course_id: 1, code: "CS101", title: "Introduction to Computer Science", description: "Fundamental concepts of programming and problem solving.", credits: 3, capacity: 30, enrolled: 12, instructor: "Dr. Nguyen",   schedule: "Mon/Wed 9:00–10:30" },
+  { course_id: 2, code: "CS201", title: "Data Structures",                  description: "Arrays, linked lists, trees, graphs, and algorithm analysis.", credits: 3, capacity: 25, enrolled: 25, instructor: "Dr. Patel",    schedule: "Tue/Thu 11:00–12:30" },
+  { course_id: 3, code: "CS301", title: "Web Development",                  description: "HTML, CSS, JavaScript, and server-side programming.",          credits: 3, capacity: 30, enrolled: 18, instructor: "Prof. Garcia", schedule: "Mon/Wed/Fri 14:00–15:00" },
+  { course_id: 4, code: "MATH101",title: "Calculus I",                      description: "Limits, derivatives, and integrals.",                          credits: 4, capacity: 35, enrolled: 30, instructor: "Dr. Kim",      schedule: "Mon/Wed/Fri 10:00–11:00" },
+  { course_id: 5, code: "ENG101", title: "English Composition",             description: "Academic writing and critical thinking.",                      credits: 3, capacity: 28, enrolled: 10, instructor: "Prof. Smith",  schedule: "Tue/Thu 9:00–10:30" },
+  { course_id: 6, code: "BUS201", title: "Introduction to Business",        description: "Business fundamentals, management, and entrepreneurship.",    credits: 3, capacity: 40, enrolled:  5, instructor: "Prof. Brown",  schedule: "Wed/Fri 13:00–14:30" },
+];
+
+const USERS = [
+  { user_id: 1, full_name: "Admin User",    email: "admin@greenfield.edu", password: "admin123", role: "admin" },
+  { user_id: 2, full_name: "Alice Johnson", email: "alice@greenfield.edu", password: "alice123", role: "student" },
+  { user_id: 3, full_name: "Bob Martinez",  email: "bob@greenfield.edu",   password: "bob12345", role: "student" },
+];
+
+const INITIAL_REGS = [
+  { reg_id: 1, user_id: 2, course_id: 1 },
+  { reg_id: 2, user_id: 2, course_id: 3 },
+  { reg_id: 3, user_id: 3, course_id: 1 },
+  { reg_id: 4, user_id: 3, course_id: 4 },
+];
+
+// ── Styles ────────────────────────────────────────────────────
+const styles = `
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0a0f1e;
+    --surface:   #111827;
+    --surface2:  #1a2235;
+    --border:    #1e2d47;
+    --accent:    #00e5ff;
+    --accent2:   #7c3aed;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --success:   #10b981;
+    --danger:    #ef4444;
+    --warn:      #f59e0b;
+    --font-head: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+    --radius:    10px;
+    --shadow:    0 4px 24px rgba(0,229,255,0.08);
+  }
+
+  body { background: var(--bg); color: var(--text); font-family: var(--font-body); }
+
+  .app { min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ── Login page ── */
+  .login-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at 20% 50%, rgba(124,58,237,.18) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, rgba(0,229,255,.12) 0%, transparent 55%),
+                var(--bg);
+    padding: 24px;
+  }
+
+  .login-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 48px 40px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 0 60px rgba(0,229,255,0.06);
+    animation: fadeUp .5s ease;
+  }
+
+  .login-logo {
+    font-family: var(--font-head);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+    margin-bottom: 4px;
+  }
+
+  .login-sub { font-size: 13px; color: var(--muted); margin-bottom: 32px; }
+
+  .tab-row { display: flex; gap: 4px; margin-bottom: 28px; }
+  .tab-btn {
+    flex: 1; padding: 8px; border: 1px solid var(--border); border-radius: 8px;
+    background: transparent; color: var(--muted); font-family: var(--font-body);
+    font-size: 13px; cursor: pointer; transition: all .2s;
+  }
+  .tab-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+
+  /* ── Form elements ── */
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; letter-spacing: .5px; text-transform: uppercase; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 10px 14px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    color: var(--text); font-family: var(--font-body); font-size: 14px;
+    outline: none; transition: border-color .2s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+  .field textarea { resize: vertical; min-height: 80px; }
+  .field select option { background: var(--surface2); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 10px 18px; border-radius: var(--radius); border: none;
+    font-family: var(--font-body); font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: all .2s; white-space: nowrap;
+  }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-primary:hover { background: #00c8e0; transform: translateY(-1px); }
+  .btn-danger  { background: var(--danger); color: #fff; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-ghost   { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-success:hover { background: #059669; }
+  .btn-full    { width: 100%; justify-content: center; padding: 12px; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; transform: none !important; }
+
+  /* ── Nav ── */
+  .nav {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px; position: sticky; top: 0; z-index: 100;
+  }
+  .nav-brand { font-family: var(--font-head); font-size: 18px; font-weight: 800; color: var(--accent); }
+  .nav-links { display: flex; gap: 4px; }
+  .nav-link {
+    padding: 6px 14px; border-radius: 8px; border: none; background: transparent;
+    color: var(--muted); font-family: var(--font-body); font-size: 13px;
+    cursor: pointer; transition: all .2s;
+  }
+  .nav-link:hover, .nav-link.active { color: var(--text); background: var(--surface2); }
+  .nav-link.active { color: var(--accent); }
+  .nav-user { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+  .nav-badge {
+    padding: 2px 8px; border-radius: 100px; font-size: 11px; font-weight: 600;
+    background: var(--accent2); color: #fff;
+  }
+  .nav-badge.student { background: var(--success); }
+
+  /* ── Main layout ── */
+  .main { flex: 1; padding: 32px; max-width: 1200px; margin: 0 auto; width: 100%; }
+
+  .page-header { margin-bottom: 28px; }
+  .page-title { font-family: var(--font-head); font-size: 28px; font-weight: 800; }
+  .page-sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+  /* ── Stats bar ── */
+  .stats-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 28px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+    animation: fadeUp .4s ease;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .stat-value { font-family: var(--font-head); font-size: 32px; font-weight: 800; color: var(--accent); margin-top: 4px; }
+
+  /* ── Toolbar ── */
+  .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .search-input {
+    flex: 1; min-width: 200px; padding: 9px 14px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text);
+    font-family: var(--font-body); font-size: 14px; outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+
+  /* ── Course grid ── */
+  .course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+  .course-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 22px; transition: border-color .2s, transform .2s;
+    animation: fadeUp .4s ease;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .course-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow); }
+  .course-card.enrolled-card { border-color: var(--success); }
+
+  .course-code { font-size: 11px; color: var(--accent); font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+  .course-title { font-family: var(--font-head); font-size: 17px; font-weight: 700; line-height: 1.3; }
+  .course-desc  { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .course-meta  { display: flex; flex-wrap: wrap; gap: 8px; }
+  .meta-pill {
+    font-size: 11px; padding: 3px 10px; border-radius: 100px;
+    background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+  }
+
+  .capacity-bar { height: 4px; background: var(--border); border-radius: 100px; overflow: hidden; }
+  .capacity-fill { height: 100%; border-radius: 100px; transition: width .6s ease; }
+  .capacity-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+
+  .card-actions { display: flex; gap: 8px; margin-top: auto; }
+
+  /* ── Table ── */
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: var(--surface2); padding: 12px 16px; text-align: left; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  td { padding: 12px 16px; font-size: 13px; border-top: 1px solid var(--border); }
+  tr:hover td { background: var(--surface2); }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 200;
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+    animation: fadeIn .2s ease;
+  }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 32px; width: 100%; max-width: 500px;
+    animation: fadeUp .3s ease; max-height: 90vh; overflow-y: auto;
+  }
+  .modal-title { font-family: var(--font-head); font-size: 20px; font-weight: 700; margin-bottom: 24px; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
+
+  /* ── Alert ── */
+  .alert {
+    padding: 12px 16px; border-radius: var(--radius); font-size: 13px;
+    margin-bottom: 16px; border: 1px solid;
+  }
+  .alert-error   { background: rgba(239,68,68,.1);  border-color: var(--danger);  color: #fca5a5; }
+  .alert-success { background: rgba(16,185,129,.1); border-color: var(--success); color: #6ee7b7; }
+
+  /* ── Chips / tags ── */
+  .tag-full    { color: var(--danger);  font-size: 11px; font-weight: 600; }
+  .tag-open    { color: var(--success); font-size: 11px; font-weight: 600; }
+  .tag-enrolled{ color: var(--accent);  font-size: 11px; font-weight: 600; }
+
+  /* ── XML viewer ── */
+  .xml-panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px; font-family: 'Courier New', monospace; font-size: 12px;
+    line-height: 1.8; color: #a5f3fc; overflow-x: auto; white-space: pre;
+  }
+  .xml-tag   { color: #7c3aed; }
+  .xml-attr  { color: var(--warn); }
+  .xml-value { color: var(--success); }
+
+  /* ── Empty state ── */
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; }
+  .empty h3 { font-family: var(--font-head); font-size: 18px; color: var(--text); margin-bottom: 6px; }
+
+  /* ── Animations ── */
+  @keyframes fadeUp { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .nav { padding: 0 16px; }
+    .main { padding: 20px 16px; }
+    .course-grid { grid-template-columns: 1fr; }
+    .login-card { padding: 32px 24px; }
+  }
+`;
+
+// ── Utility ───────────────────────────────────────────────────
+const capColor = (pct) => pct >= 1 ? "#ef4444" : pct >= 0.8 ? "#f59e0b" : "#10b981";
+
+function Alert({ type, msg }) {
+  if (!msg) return null;
+  return <div className={`alert alert-${type}`}>{msg}</div>;
+}
+
+function CapacityBar({ enrolled, capacity }) {
+  const pct = capacity ? enrolled / capacity : 0;
+  return (
+    <>
+      <div className="capacity-row">
+        <span>Capacity</span>
+        <span>{enrolled} / {capacity}</span>
+      </div>
+      <div className="capacity-bar">
+        <div className="capacity-fill" style={{ width: `${Math.min(pct, 1) * 100}%`, background: capColor(pct) }} />
+      </div>
+    </>
+  );
+}
+
+// ── Login / Register page ─────────────────────────────────────
+function AuthPage({ onLogin, users, setUsers }) {
+  const [tab, setTab]   = useState("login");
+  const [form, setForm] = useState({ full_name: "", email: "", password: "" });
+  const [err,  setErr]  = useState("");
+  const [ok,   setOk]   = useState("");
+
+  const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
+
+  const submit = () => {
+    setErr(""); setOk("");
+    if (tab === "login") {
+      const u = users.find(u => u.email === form.email && u.password === form.password);
+      if (!u) return setErr("Invalid email or password.");
+      onLogin(u);
+    } else {
+      if (!form.full_name || !form.email || !form.password)
+        return setErr("All fields are required.");
+      if (form.password.length < 8) return setErr("Password must be at least 8 characters.");
+      if (users.find(u => u.email === form.email)) return setErr("Email already registered.");
+      const newUser = { user_id: Date.now(), full_name: form.full_name, email: form.email, password: form.password, role: "student" };
+      setUsers(prev => [...prev, newUser]);
+      setOk("Account created! You can now log in.");
+      setTab("login");
+      setForm(f => ({ ...f, full_name: "" }));
+    }
+  };
+
+  return (
+    <div className="login-page">
+      <div className="login-card">
+        <div className="login-logo">Greenfield Institute</div>
+        <div className="login-sub">Course Registration System</div>
+        <div className="tab-row">
+          <button className={`tab-btn ${tab==="login"?"active":""}`} onClick={()=>setTab("login")}>Sign In</button>
+          <button className={`tab-btn ${tab==="register"?"active":""}`} onClick={()=>setTab("register")}>Register</button>
+        </div>
+        <Alert type="error" msg={err} />
+        <Alert type="success" msg={ok} />
+        {tab === "register" && (
+          <div className="field">
+            <label>Full Name</label>
+            <input value={form.full_name} onChange={set("full_name")} placeholder="Jane Doe" />
+          </div>
+        )}
+        <div className="field">
+          <label>Email</label>
+          <input type="email" value={form.email} onChange={set("email")} placeholder="you@greenfield.edu" />
+        </div>
+        <div className="field">
+          <label>Password</label>
+          <input type="password" value={form.password} onChange={set("password")} placeholder="••••••••" onKeyDown={e=>e.key==="Enter"&&submit()} />
+        </div>
+        <button className="btn btn-primary btn-full" onClick={submit}>
+          {tab === "login" ? "Sign In" : "Create Account"}
+        </button>
+        <div style={{marginTop:20,fontSize:12,color:"var(--muted)"}}>
+          Demo — Admin: admin@greenfield.edu / admin123 | Student: alice@greenfield.edu / alice123
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Course Form Modal ─────────────────────────────────────────
+function CourseModal({ course, onSave, onClose }) {
+  const blank = { code:"", title:"", description:"", credits:3, capacity:30, instructor:"", schedule:"" };
+  const [form, setForm] = useState(course || blank);
+  const [err,  setErr]  = useState("");
+
+  const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
+
+  const save = () => {
+    if (!form.code||!form.title||!form.instructor||!form.schedule) return setErr("Please fill all required fields.");
+    onSave(form);
+    onClose();
+  };
+
+  return (
+    <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="modal">
+        <div className="modal-title">{course ? "Edit Course" : "Add New Course"}</div>
+        <Alert type="error" msg={err} />
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px"}}>
+          <div className="field"><label>Code *</label><input value={form.code} onChange={set("code")} placeholder="CS101" /></div>
+          <div className="field"><label>Credits *</label><input type="number" min="1" max="6" value={form.credits} onChange={set("credits")} /></div>
+        </div>
+        <div className="field"><label>Title *</label><input value={form.title} onChange={set("title")} placeholder="Course title" /></div>
+        <div className="field"><label>Description</label><textarea value={form.description} onChange={set("description")} /></div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"12px"}}>
+          <div className="field"><label>Instructor *</label><input value={form.instructor} onChange={set("instructor")} /></div>
+          <div className="field"><label>Capacity *</label><input type="number" min="1" value={form.capacity} onChange={set("capacity")} /></div>
+        </div>
+        <div className="field"><label>Schedule *</label><input value={form.schedule} onChange={set("schedule")} placeholder="Mon/Wed 9:00–10:30" /></div>
+        <div className="modal-actions">
+          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" onClick={save}>Save Course</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Student: Browse Courses ───────────────────────────────────
+function StudentCourses({ courses, regs, user, onEnroll, onDrop }) {
+  const [search, setSearch] = useState("");
+  const [toast,  setToast]  = useState("");
+
+  const enrolled = new Set(regs.filter(r=>r.user_id===user.user_id).map(r=>r.course_id));
+
+  const filtered = courses.filter(c =>
+    c.title.toLowerCase().includes(search.toLowerCase()) ||
+    c.code.toLowerCase().includes(search.toLowerCase()) ||
+    c.instructor.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const act = (fn, msg) => { fn(); setToast(msg); setTimeout(()=>setToast(""),3000); };
+
+  return (
+    <>
+      {toast && <div className="alert alert-success" style={{position:"fixed",top:72,right:24,zIndex:300,minWidth:240,animation:"fadeUp .3s ease"}}>{toast}</div>}
+      <div className="page-header">
+        <div className="page-title">Course Catalog</div>
+        <div className="page-sub">Browse and register for available courses · Fall 2026</div>
+      </div>
+      <div className="stats-bar">
+        <div className="stat-card"><div className="stat-label">Available Courses</div><div className="stat-value">{courses.length}</div></div>
+        <div className="stat-card"><div className="stat-label">My Enrollments</div><div className="stat-value">{enrolled.size}</div></div>
+        <div className="stat-card"><div className="stat-label">My Credits</div><div className="stat-value">{courses.filter(c=>enrolled.has(c.course_id)).reduce((s,c)=>s+c.credits,0)}</div></div>
+      </div>
+      <div className="toolbar">
+        <input className="search-input" placeholder="Search courses, instructors…" value={search} onChange={e=>setSearch(e.target.value)} />
+      </div>
+      {filtered.length === 0 ? (
+        <div className="empty"><div className="empty-icon">🔍</div><h3>No courses found</h3><p>Try a different search term.</p></div>
+      ) : (
+        <div className="course-grid">
+          {filtered.map(c => {
+            const isEnrolled = enrolled.has(c.course_id);
+            const isFull     = c.enrolled >= c.capacity;
+            return (
+              <div key={c.course_id} className={`course-card ${isEnrolled?"enrolled-card":""}`}>
+                <div>
+                  <div className="course-code">{c.code}</div>
+                  <div className="course-title">{c.title}</div>
+                  <div className="course-desc">{c.description}</div>
+                </div>
+                <div className="course-meta">
+                  <span className="meta-pill">📚 {c.credits} credits</span>
+                  <span className="meta-pill">👨‍🏫 {c.instructor}</span>
+                  <span className="meta-pill">🕒 {c.schedule}</span>
+                </div>
+                <CapacityBar enrolled={c.enrolled} capacity={c.capacity} />
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                  {isEnrolled ? <span className="tag-enrolled">✓ Enrolled</span>
+                   : isFull   ? <span className="tag-full">● Full</span>
+                              : <span className="tag-open">● Open</span>}
+                  <div className="card-actions">
+                    {isEnrolled
+                      ? <button className="btn btn-danger" onClick={()=>act(()=>onDrop(c.course_id),"Course dropped.")}>Drop</button>
+                      : <button className="btn btn-primary" disabled={isFull} onClick={()=>act(()=>onEnroll(c.course_id),"Successfully enrolled!")}>
+                          {isFull?"Full":"Enroll"}
+                        </button>
+                    }
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ── Student: My Courses ───────────────────────────────────────
+function MyCourses({ courses, regs, user, onDrop }) {
+  const myIds  = new Set(regs.filter(r=>r.user_id===user.user_id).map(r=>r.course_id));
+  const mine   = courses.filter(c=>myIds.has(c.course_id));
+  const credits = mine.reduce((s,c)=>s+c.credits,0);
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-title">My Courses</div>
+        <div className="page-sub">Your registered courses · {credits} total credits</div>
+      </div>
+      {mine.length === 0 ? (
+        <div className="empty"><div className="empty-icon">📋</div><h3>No enrollments yet</h3><p>Browse the course catalog to get started.</p></div>
+      ) : (
+        <div className="course-grid">
+          {mine.map(c => (
+            <div key={c.course_id} className="course-card enrolled-card">
+              <div>
+                <div className="course-code">{c.code}</div>
+                <div className="course-title">{c.title}</div>
+                <div className="course-desc">{c.description}</div>
+              </div>
+              <div className="course-meta">
+                <span className="meta-pill">📚 {c.credits} credits</span>
+                <span className="meta-pill">👨‍🏫 {c.instructor}</span>
+                <span className="meta-pill">🕒 {c.schedule}</span>
+              </div>
+              <span className="tag-enrolled">✓ Enrolled</span>
+              <button className="btn btn-danger" style={{width:"100%",justifyContent:"center"}} onClick={()=>onDrop(c.course_id)}>Drop Course</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ── Admin: Manage Courses ─────────────────────────────────────
+function AdminCourses({ courses, setCourses, regs }) {
+  const [modal,  setModal]  = useState(null); // null | "add" | course obj
+  const [search, setSearch] = useState("");
+  const [toast,  setToast]  = useState("");
+
+  const filtered = courses.filter(c =>
+    c.title.toLowerCase().includes(search.toLowerCase()) ||
+    c.code.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const saveCourse = (form) => {
+    if (form.course_id) {
+      setCourses(prev => prev.map(c => c.course_id===form.course_id ? { ...c, ...form, credits:+form.credits, capacity:+form.capacity } : c));
+      setToast("Course updated.");
+    } else {
+      const newC = { ...form, course_id: Date.now(), enrolled: 0, credits:+form.credits, capacity:+form.capacity, code: form.code.toUpperCase() };
+      setCourses(prev => [...prev, newC]);
+      setToast("Course added.");
+    }
+    setTimeout(()=>setToast(""),3000);
+  };
+
+  const deleteCourse = (id) => {
+    if (!window.confirm("Delete this course? All registrations will be removed.")) return;
+    setCourses(prev => prev.filter(c=>c.course_id!==id));
+    setToast("Course deleted.");
+    setTimeout(()=>setToast(""),3000);
+  };
+
+  return (
+    <>
+      {toast && <div className="alert alert-success" style={{position:"fixed",top:72,right:24,zIndex:300,minWidth:240,animation:"fadeUp .3s ease"}}>{toast}</div>}
+      {modal && <CourseModal course={modal==="add"?null:modal} onSave={saveCourse} onClose={()=>setModal(null)} />}
+      <div className="page-header">
+        <div className="page-title">Manage Courses</div>
+        <div className="page-sub">Add, edit, and remove courses from the catalog</div>
+      </div>
+      <div className="stats-bar">
+        <div className="stat-card"><div className="stat-label">Total Courses</div><div className="stat-value">{courses.length}</div></div>
+        <div className="stat-card"><div className="stat-label">Total Enrollments</div><div className="stat-value">{regs.length}</div></div>
+        <div className="stat-card"><div className="stat-label">Full Courses</div><div className="stat-value">{courses.filter(c=>c.enrolled>=c.capacity).length}</div></div>
+      </div>
+      <div className="toolbar">
+        <input className="search-input" placeholder="Search courses…" value={search} onChange={e=>setSearch(e.target.value)} />
+        <button className="btn btn-primary" onClick={()=>setModal("add")}>+ Add Course</button>
+      </div>
+      <div className="course-grid">
+        {filtered.map(c => (
+          <div key={c.course_id} className="course-card">
+            <div>
+              <div className="course-code">{c.code}</div>
+              <div className="course-title">{c.title}</div>
+              <div className="course-desc">{c.description}</div>
+            </div>
+            <div className="course-meta">
+              <span className="meta-pill">📚 {c.credits} cr</span>
+              <span className="meta-pill">👨‍🏫 {c.instructor}</span>
+              <span className="meta-pill">🕒 {c.schedule}</span>
+              <span className="meta-pill">👥 {regs.filter(r=>r.course_id===c.course_id).length} students</span>
+            </div>
+            <CapacityBar enrolled={c.enrolled} capacity={c.capacity} />
+            <div className="card-actions">
+              <button className="btn btn-ghost" style={{flex:1,justifyContent:"center"}} onClick={()=>setModal(c)}>✏️ Edit</button>
+              <button className="btn btn-danger" onClick={()=>deleteCourse(c.course_id)}>🗑️</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// ── Admin: All Registrations ──────────────────────────────────
+function AdminRegistrations({ regs, courses, users }) {
+  const rows = regs.map(r => ({
+    ...r,
+    user:   users.find(u=>u.user_id===r.user_id),
+    course: courses.find(c=>c.course_id===r.course_id),
+  })).filter(r=>r.user&&r.course);
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-title">All Registrations</div>
+        <div className="page-sub">{rows.length} active enrollment{rows.length!==1?"s":""}</div>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Student</th><th>Email</th><th>Course</th><th>Code</th><th>Credits</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr><td colSpan="6" style={{textAlign:"center",color:"var(--muted)",padding:40}}>No registrations found.</td></tr>
+            ) : rows.map((r,i) => (
+              <tr key={r.reg_id}>
+                <td style={{color:"var(--muted)"}}>{i+1}</td>
+                <td>{r.user.full_name}</td>
+                <td style={{color:"var(--muted)"}}>{r.user.email}</td>
+                <td>{r.course.title}</td>
+                <td><span className="course-code">{r.course.code}</span></td>
+                <td>{r.course.credits}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+// ── XML View ──────────────────────────────────────────────────
+function XMLView({ courses }) {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<courseCatalog institution="Greenfield Institute" semester="Fall 2026">
+${courses.map(c=>`
+  <course>
+    <courseId>${c.course_id}</courseId>
+    <code>${c.code}</code>
+    <title>${c.title}</title>
+    <description>${c.description}</description>
+    <credits>${c.credits}</credits>
+    <capacity>${c.capacity}</capacity>
+    <enrolled>${c.enrolled}</enrolled>
+    <available>${Math.max(0,c.capacity-c.enrolled)}</available>
+    <instructor>${c.instructor}</instructor>
+    <schedule>${c.schedule}</schedule>
+    <status>${c.enrolled>=c.capacity?"full":"open"}</status>
+  </course>`).join("")}
+
+</courseCatalog>`;
+
+  // Syntax highlight
+  const highlighted = xml
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/(&lt;\/?[\w]+)(&gt;)/g,'<span class="xml-tag">$1$2</span>')
+    .replace(/(\w+)=&quot;([^&]*)&quot;/g,'<span class="xml-attr">$1</span>=<span class="xml-value">"$2"</span>');
+
+  return (
+    <>
+      <div className="page-header">
+        <div className="page-title">XML Data Export</div>
+        <div className="page-sub">Structured XML representation of the course catalog</div>
+      </div>
+      <div className="xml-panel" dangerouslySetInnerHTML={{__html:highlighted}} />
+    </>
+  );
+}
+
+// ── Main App ──────────────────────────────────────────────────
+export default function App() {
+  const [users,   setUsers]   = useState(USERS);
+  const [courses, setCourses] = useState(INITIAL_COURSES);
+  const [regs,    setRegs]    = useState(INITIAL_REGS);
+  const [user,    setUser]    = useState(null);
+  const [page,    setPage]    = useState("courses");
+
+  const login  = (u) => { setUser(u); setPage(u.role==="admin"?"manage":"courses"); };
+  const logout = () => { setUser(null); setPage("courses"); };
+
+  const enroll = useCallback((courseId) => {
+    setRegs(prev => {
+      if (prev.find(r=>r.user_id===user.user_id&&r.course_id===courseId)) return prev;
+      return [...prev, { reg_id: Date.now(), user_id: user.user_id, course_id: courseId }];
+    });
+    setCourses(prev => prev.map(c => c.course_id===courseId ? { ...c, enrolled: Math.min(c.enrolled+1,c.capacity) } : c));
+  }, [user]);
+
+  const drop = useCallback((courseId) => {
+    setRegs(prev => prev.filter(r=>!(r.user_id===user.user_id&&r.course_id===courseId)));
+    setCourses(prev => prev.map(c => c.course_id===courseId ? { ...c, enrolled: Math.max(c.enrolled-1,0) } : c));
+  }, [user]);
+
+  if (!user) return (
+    <>
+      <style>{styles}</style>
+      <AuthPage onLogin={login} users={users} setUsers={setUsers} />
+    </>
+  );
+
+  const isAdmin = user.role === "admin";
+
+  const studentNav = [
+    { id:"courses",  label:"Browse Courses" },
+    { id:"mycourses",label:"My Courses" },
+  ];
+
+  const adminNav = [
+    { id:"manage",   label:"Manage Courses" },
+    { id:"regs",     label:"Registrations" },
+    { id:"xml",      label:"XML Export" },
+  ];
+
+  const navLinks = isAdmin ? adminNav : studentNav;
+
+  return (
+    <>
+      <style>{styles}</style>
+      <div className="app">
+        <nav className="nav">
+          <div className="nav-brand">Greenfield</div>
+          <div className="nav-links">
+            {navLinks.map(l => (
+              <button key={l.id} className={`nav-link ${page===l.id?"active":""}`} onClick={()=>setPage(l.id)}>
+                {l.label}
+              </button>
+            ))}
+          </div>
+          <div className="nav-user">
+            <span>{user.full_name}</span>
+            <span className={`nav-badge ${user.role}`}>{user.role}</span>
+            <button className="btn btn-ghost" style={{padding:"5px 12px",fontSize:12}} onClick={logout}>Sign Out</button>
+          </div>
+        </nav>
+        <main className="main">
+          {page==="courses"   && <StudentCourses courses={courses} regs={regs} user={user} onEnroll={enroll} onDrop={drop} />}
+          {page==="mycourses" && <MyCourses      courses={courses} regs={regs} user={user} onDrop={drop} />}
+          {page==="manage"    && <AdminCourses   courses={courses} setCourses={setCourses} regs={regs} />}
+          {page==="regs"      && <AdminRegistrations regs={regs} courses={courses} users={users} />}
+          {page==="xml"       && <XMLView        courses={courses} />}
+        </main>
+      </div>
+    </>
+  );
+}
